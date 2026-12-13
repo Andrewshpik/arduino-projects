@@ -1,7 +1,7 @@
 // Ночник на NodeMCU v3 (ESP8266)
 // D1 (GPIO5) — светодиод через резистор 220 Ом
 // D2 (GPIO4) — кнопка на GND (INPUT_PULLUP)
-// Wi-Fi: ablaki / ablaki20142
+// Wi-Fi: сеть и пароль — в secret.h (образец: secret.example.h)
 // Веб-страница: http://nightlight.local
 // OTA: Arduino IDE -> порт "nightlight"
 
