@@ -1,6 +1,7 @@
-// Ночник на NodeMCU v3 (ESP8266)
-// D1 (GPIO5) — светодиод через резистор 220 Ом
-// D2 (GPIO4) — кнопка на GND (INPUT_PULLUP)
+// Ночник на NodeMCU v3 (ESP8266) — RGB-версия
+// RGB-светодиод: R — D5 (GPIO14), G — D6 (GPIO12), B — D7 (GPIO13), общий катод на GND
+// Если у модуля общий анод (общий плюс) — поменяй RGB_COMMON_ANODE на 1
+// Кнопка — D2 (GPIO4) на GND (INPUT_PULLUP)
 // Wi-Fi: сеть и пароль — в secret.h (образец: secret.example.h)
 // Веб-страница: http://nightlight.local
 // OTA: Arduino IDE -> порт "nightlight"
@@ -11,25 +12,29 @@
 #include <ArduinoOTA.h>
 #include <EEPROM.h>
 #include <time.h>
+
 #include "secret.h"          // WIFI_SSID / WIFI_PASS (см. secret.example.h)
 
 ESP8266WebServer server(80);
 
-const int PIN_LED = 5;    // D1
-const int PIN_BTN = 4;    // D2
+// ---------- Железо ----------
+#define RGB_COMMON_ANODE 0            // 1 — если светодиод с общим плюсом
+const int PIN_R   = 14;               // D5
+const int PIN_G   = 12;               // D6
+const int PIN_B   = 13;               // D7
+const int PIN_BTN = 4;                // D2
 
 // ---------- Состояние ----------
-int  brightness = 160;    // 0..255
+int  brightness = 160;                // 0..255
 bool power      = true;
-int  mode       = 0;      // 0 обычный, 1 дыхание, 2 таймер, 3 свеча
+int  mode       = 0;                  // 0 обычный, 1 дыхание, 2 таймер, 3 свеча
+int  rC = 255, gC = 170, bC = 80;     // выбранный цвет (тёплый жёлтый)
 
 bool schedOn    = true;
 int  onH  = 21, onM  = 0;
 int  offH = 23, offM = 30;
 
-unsigned long timerUntil = 0;     // для режима «таймер»
-unsigned long modeStart  = 0;
-int lastAppliedPwm = -1;
+unsigned long timerUntil = 0;
 
 // ---------- EEPROM ----------
 #define EE_MAGIC 0xA7
@@ -45,6 +50,9 @@ void saveAll() {
   EEPROM.write(6, offH);
   EEPROM.write(7, offM);
   EEPROM.write(8, schedOn ? 1 : 0);
+  EEPROM.write(9, rC);
+  EEPROM.write(10, gC);
+  EEPROM.write(11, bC);
   EEPROM.commit();
 }
 
@@ -59,39 +67,45 @@ void loadAll() {
   offH       = constrain(EEPROM.read(6), 0, 23);
   offM       = constrain(EEPROM.read(7), 0, 59);
   schedOn    = EEPROM.read(8) != 0;
+  rC = EEPROM.read(9);
+  gC = EEPROM.read(10);
+  bC = EEPROM.read(11);
 }
 
 // ---------- Свет ----------
-void setPwm(int v) {
-  v = constrain(v, 0, 255);
-  if (v == lastAppliedPwm) return;
-  lastAppliedPwm = v;
-  analogWrite(PIN_LED, v);
+void writeRGB(int r, int g, int b) {
+  r = constrain(r, 0, 255);
+  g = constrain(g, 0, 255);
+  b = constrain(b, 0, 255);
+#if RGB_COMMON_ANODE
+  analogWrite(PIN_R, 255 - r);
+  analogWrite(PIN_G, 255 - g);
+  analogWrite(PIN_B, 255 - b);
+#else
+  analogWrite(PIN_R, r);
+  analogWrite(PIN_G, g);
+  analogWrite(PIN_B, b);
+#endif
 }
 
 void applyLight() {
-  if (!power) { setPwm(0); return; }
+  if (!power) { writeRGB(0, 0, 0); return; }
+
+  int scale = brightness;
 
   if (mode == 1) {                        // дыхание
     float t = (millis() % 10000) / 10000.0 * 6.2831;
-    float a = (sin(t) + 1.0) / 2.0;
-    int lo = brightness * 20 / 100;
-    setPwm(lo + (int)((brightness - lo) * a));
-    return;
-  }
-  if (mode == 2) {                        // таймер: гаснет за 30 минут
+    scale = (int)(brightness * ((sin(t) + 1.0) / 2.0));
+  } else if (mode == 2) {                 // таймер: гаснет за 30 минут
     if (timerUntil == 0) timerUntil = millis() + 1800000UL;
     long left = (long)timerUntil - (long)millis();
-    if (left <= 0) { power = false; setPwm(0); saveAll(); timerUntil = 0; return; }
-    setPwm((int)(brightness * (left / 1800000.0)));
-    return;
+    if (left <= 0) { power = false; writeRGB(0, 0, 0); saveAll(); timerUntil = 0; return; }
+    scale = (int)(brightness * (left / 1800000.0));
+  } else if (mode == 3) {                 // свеча
+    scale = constrain(brightness + random(-25, 26), 0, 255);
   }
-  if (mode == 3) {                        // свеча
-    int flick = random(-18, 19);
-    setPwm(constrain(brightness + flick, 5, 255));
-    return;
-  }
-  setPwm(brightness);                     // обычный
+
+  writeRGB(rC * scale / 255, gC * scale / 255, bC * scale / 255);
 }
 
 // ---------- Кнопка ----------
@@ -125,7 +139,7 @@ void buttonHandling() {
 
   if (clicks > 0 && now - waitStart > 300) {
     if (clicks == 1) { power = !power; timerUntil = 0; }
-    else             { mode = (mode + 1) % 4; modeStart = millis(); if (mode == 2) timerUntil = 0; }
+    else             { mode = (mode + 1) % 4; if (mode == 2) timerUntil = 0; }
     clicks = 0;
     saveAll();
   }
@@ -136,7 +150,7 @@ void scheduleHandling() {
   static int lastMinute = -1;
   time_t now = time(nullptr);
   struct tm* t = localtime(&now);
-  if (t->tm_year < 120) return;           // время ещё не синхронизировалось
+  if (t->tm_year < 120) return;
 
   int curMin = t->tm_hour * 60 + t->tm_min;
   if (curMin == lastMinute) return;
@@ -157,15 +171,24 @@ String timeStr() {
   return String(b);
 }
 
+String hex2(int v) {
+  char b[3];
+  snprintf(b, sizeof(b), "%02x", constrain(v, 0, 255));
+  return String(b);
+}
+
+String colorHex() { return String("#") + hex2(rC) + hex2(gC) + hex2(bC); }
+
 void handleRoot() {
   String h;
-  h.reserve(2200);
+  h.reserve(2600);
   h += F("<!doctype html><html><head><meta charset=utf-8>");
   h += F("<meta name=viewport content='width=device-width,initial-scale=1'>");
   h += F("<title>Ночник</title><style>body{font-family:sans-serif;background:#111;color:#eee;margin:0;padding:18px;max-width:480px}");
   h += F("h1{font-size:20px;margin:0 0 14px}.card{background:#1e1e1e;border-radius:14px;padding:14px;margin-bottom:12px}");
   h += F("a.btn,button{display:inline-block;background:#2b6cb0;color:#fff;border:0;border-radius:10px;padding:10px 14px;margin:4px 4px 0 0;font-size:15px;text-decoration:none}");
   h += F("input[type=range]{width:100%}input[type=time]{background:#2a2a2a;color:#eee;border:1px solid #444;border-radius:8px;padding:6px}");
+  h += F("input[type=color]{width:100%;height:46px;border:0;border-radius:10px;background:#2a2a2a}");
   h += F(".small{color:#999;font-size:13px}</style></head><body>");
 
   h += F("<h1>Ночник</h1><div class=card>");
@@ -179,10 +202,19 @@ void handleRoot() {
   h += names[mode];
   h += F("</div></div>");
 
-  h += F("<div class=card><form action='/set' method=get>");
-  h += F("<div>Яркость</div><input type=range name=b min=0 max=255 value=");
+  h += F("<div class=card><div>Яркость</div><input type=range min=0 max=255 value=");
   h += brightness;
-  h += F(" onchange=\"location.href='/set?b='+this.value\"></form></div>");
+  h += F(" oninput=\"this.nextElementSibling.textContent=this.value\" onchange=\"location.href='/set?b='+this.value\">");
+  h += F("<div class=small>");
+  h += brightness;
+  h += F("</div></div>");
+
+  h += F("<div class=card><div>Цвет</div><input type=color value='");
+  h += colorHex();
+  h += F("' onchange=\"location.href='/color?c='+this.value.substr(1)\">");
+  h += F("<div class=small>сейчас ");
+  h += colorHex();
+  h += F("</div></div>");
 
   h += F("<div class=card><form action='/sched' method=get>");
   h += F("<div>Расписание <span class=small>");
@@ -209,6 +241,21 @@ void handleSet() {
   server.send(303, "text/plain", "");
 }
 
+void handleColor() {
+  if (server.hasArg("c")) {
+    String v = server.arg("c");
+    if (v.length() >= 6) {
+      long val = strtol(v.substring(0, 6).c_str(), nullptr, 16);
+      rC = (val >> 16) & 0xFF;
+      gC = (val >> 8) & 0xFF;
+      bC = val & 0xFF;
+    }
+  }
+  saveAll();
+  server.sendHeader("Location", "/");
+  server.send(303, "text/plain", "");
+}
+
 void handlePower() {
   power = !power;
   timerUntil = 0;
@@ -219,7 +266,6 @@ void handlePower() {
 
 void handleMode() {
   mode = (mode + 1) % 4;
-  modeStart = millis();
   if (mode == 2) timerUntil = 0;
   saveAll();
   server.sendHeader("Location", "/");
@@ -232,7 +278,7 @@ void handleSched() {
   } else {
     schedOn = true;
     if (server.hasArg("on")) {
-      String v = server.arg("on");     // "HH:MM"
+      String v = server.arg("on");
       int c = v.indexOf(':');
       if (c > 0) { onH = constrain(v.substring(0, c).toInt(), 0, 23);
                    onM = constrain(v.substring(c + 1).toInt(), 0, 59); }
@@ -252,10 +298,12 @@ void handleSched() {
 // ---------- setup ----------
 void setup() {
   pinMode(PIN_BTN, INPUT_PULLUP);
-  pinMode(PIN_LED, OUTPUT);
+  pinMode(PIN_R, OUTPUT);
+  pinMode(PIN_G, OUTPUT);
+  pinMode(PIN_B, OUTPUT);
   analogWriteRange(255);
   analogWriteFreq(1000);
-  analogWrite(PIN_LED, 0);
+  writeRGB(0, 0, 0);
 
   loadAll();
 
@@ -267,6 +315,7 @@ void setup() {
 
   server.on("/", handleRoot);
   server.on("/set", handleSet);
+  server.on("/color", handleColor);
   server.on("/power", handlePower);
   server.on("/mode", handleMode);
   server.on("/sched", handleSched);
@@ -286,7 +335,4 @@ void loop() {
   buttonHandling();
   scheduleHandling();
   applyLight();
-
-  static unsigned long lastCandle = 0;
-  if (mode == 3 && millis() - lastCandle > 60) lastCandle = millis();
 }
