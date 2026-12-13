@@ -214,14 +214,14 @@ void handleRoot() {
   h += F("<div class=card><div>Цвет</div><form action='/color' method=get style='margin-top:8px'>");
   h += F("<input type=color name=c value='");
   h += colorHex();
-  h += F("' style='margin-bottom:8px'><button type=submit>Применить цвет</button></form>");
+  h += F("' style='margin-bottom:8px' onchange='this.form.submit()'><button type=submit>Применить цвет</button></form>");
   h += F("<p class=small style='margin:10px 0 4px'>Быстро:</p>");
   h += F("<a class=btn href='/color?c=ffaa50'>Тёплый</a>");
   h += F("<a class=btn href='/color?c=bfd8ff'>Холодный</a>");
   h += F("<a class=btn href='/color?c=ff0000'>Красный</a>");
   h += F("<a class=btn href='/color?c=00ff00'>Зелёный</a>");
   h += F("<a class=btn href='/color?c=0040ff'>Синий</a>");
-  h += F("<div class=small>сейчас ");
+  h += F("<p class=small style='margin:8px 0 0'>цвет применяется сразу при выборе</p><div class=small>сейчас ");
   h += colorHex();
   h += F("</div></div>");
 
@@ -234,7 +234,7 @@ void handleRoot() {
   h += F("'></div><div style='margin-top:8px'>Выключить в <input type=time name=off value='");
   h += (offH < 10 ? "0" : ""); h += offH; h += ':'; h += (offM < 10 ? "0" : ""); h += offM;
   h += F("'></div><input type=hidden name=en value=1>");
-  h += F("<p><button type=submit>Сохранить</button>");
+  h += F("<p><button type=submit>Сохранить расписание</button>");
   h += F("<a class=btn href='/sched?en=0'>Отключить</a></p></form></div>");
 
   h += F("<div class=small>IP: ");
@@ -302,6 +302,12 @@ void handlePins() {
   server.send(303, "text/plain", "");
 }
 
+void handleReboot() {
+  server.send(200, "text/plain", "ok");
+  delay(200);
+  ESP.restart();
+}
+
 void handlePower() {
   power = !power;
   timerUntil = 0;
@@ -364,6 +370,7 @@ void setup() {
   server.on("/color", handleColor);
   server.on("/test", handleTest);
   server.on("/pins", handlePins);
+  server.on("/reboot", handleReboot);
   server.on("/power", handlePower);
   server.on("/mode", handleMode);
   server.on("/sched", handleSched);
