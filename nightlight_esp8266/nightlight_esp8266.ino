@@ -19,9 +19,9 @@ ESP8266WebServer server(80);
 
 // ---------- Железо ----------
 #define RGB_COMMON_ANODE 0            // 1 — если светодиод с общим плюсом
-const int PIN_R   = 14;               // D5
-const int PIN_G   = 12;               // D6
-const int PIN_B   = 13;               // D7
+int PIN_R = 14;                       // D5 (можно менять через /pins)
+int PIN_G = 12;                       // D6
+int PIN_B = 13;                       // D7
 const int PIN_BTN = 4;                // D2
 
 // ---------- Состояние ----------
@@ -35,6 +35,7 @@ int  onH  = 21, onM  = 0;
 int  offH = 23, offM = 30;
 
 unsigned long timerUntil = 0;
+bool testMode    = false;             // проверка каналов через веб
 
 // ---------- EEPROM ----------
 #define EE_MAGIC 0xA7
@@ -89,6 +90,7 @@ void writeRGB(int r, int g, int b) {
 }
 
 void applyLight() {
+  if (testMode) return;                   // сейчас идёт проверка каналов
   if (!power) { writeRGB(0, 0, 0); return; }
 
   int scale = brightness;
@@ -230,7 +232,16 @@ void handleRoot() {
 
   h += F("<div class=small>IP: ");
   h += WiFi.localIP().toString();
-  h += F("</div></body></html>");
+  h += F("</div>");
+  h += F("<div class=card><div>Проверка каналов <span class=small>пины R"); h += PIN_R;
+  h += F(" G"); h += PIN_G; h += F(" B"); h += PIN_B; h += F("</span></div>");
+  h += F("<p><a class=btn href='/test?ch=r'>Красный</a>");
+  h += F("<a class=btn href='/test?ch=g'>Зелёный</a>");
+  h += F("<a class=btn href='/test?ch=b'>Синий</a>");
+  h += F("<a class=btn href='/test?ch=off'>Стоп</a></p>");
+  h += F("<div class=small><a href='/pins?r=14&g=13&b=12' style='color:#8ab4f8'>Поменять G и B местами</a> · ");
+  h += F("<a href='/pins?r=14&g=12&b=13' style='color:#8ab4f8'>Вернуть как было</a></div></div>");
+  h += F("</body></html>");
   server.send(200, "text/html; charset=utf-8", h);
 }
 
@@ -252,6 +263,32 @@ void handleColor() {
     }
   }
   saveAll();
+  server.sendHeader("Location", "/");
+  server.send(303, "text/plain", "");
+}
+
+void handleTest() {
+  String ch = server.arg("ch");
+  if (ch == "r" || ch == "g" || ch == "b") {
+    testMode = true;
+    if (ch == "r")      writeRGB(255, 0, 0);
+    else if (ch == "g") writeRGB(0, 255, 0);
+    else                writeRGB(0, 0, 255);
+  } else {
+    testMode = false;
+  }
+  server.sendHeader("Location", "/");
+  server.send(303, "text/plain", "");
+}
+
+void handlePins() {
+  if (server.hasArg("r")) PIN_R = constrain(server.arg("r").toInt(), 0, 16);
+  if (server.hasArg("g")) PIN_G = constrain(server.arg("g").toInt(), 0, 16);
+  if (server.hasArg("b")) PIN_B = constrain(server.arg("b").toInt(), 0, 16);
+  pinMode(PIN_R, OUTPUT);
+  pinMode(PIN_G, OUTPUT);
+  pinMode(PIN_B, OUTPUT);
+  testMode = false;
   server.sendHeader("Location", "/");
   server.send(303, "text/plain", "");
 }
@@ -316,6 +353,8 @@ void setup() {
   server.on("/", handleRoot);
   server.on("/set", handleSet);
   server.on("/color", handleColor);
+  server.on("/test", handleTest);
+  server.on("/pins", handlePins);
   server.on("/power", handlePower);
   server.on("/mode", handleMode);
   server.on("/sched", handleSched);
