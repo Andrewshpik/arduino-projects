@@ -61,7 +61,7 @@ void loadAll() {
   EEPROM.begin(EE_SIZE);
   if (EEPROM.read(0) != EE_MAGIC) { saveAll(); return; }
   brightness = constrain(EEPROM.read(1), 0, 255);
-  mode       = constrain(EEPROM.read(2), 0, 3);
+  mode       = constrain(EEPROM.read(2), 0, 4);
   power      = EEPROM.read(3) != 0;
   onH        = constrain(EEPROM.read(4), 0, 23);
   onM        = constrain(EEPROM.read(5), 0, 59);
@@ -89,6 +89,23 @@ void writeRGB(int r, int g, int b) {
 #endif
 }
 
+void hueToRGB(int hue, int &r, int &g, int &b) {
+  hue = ((hue % 360) + 360) % 360;
+  float h = hue / 60.0;
+  int   i = (int)h;
+  float f = h - i;
+  int   q = (int)(255 * (1 - f));
+  int   t = (int)(255 * f);
+  switch (i) {
+    case 0:  r = 255; g = t;   b = 0;   break;
+    case 1:  r = q;   g = 255; b = 0;   break;
+    case 2:  r = 0;   g = 255; b = t;   break;
+    case 3:  r = 0;   g = q;   b = 255; break;
+    case 4:  r = t;   g = 0;   b = 255; break;
+    default: r = 255; g = 0;   b = q;   break;
+  }
+}
+
 void applyLight() {
   if (testMode) return;                   // сейчас идёт проверка каналов
   if (!power) { writeRGB(0, 0, 0); return; }
@@ -105,6 +122,14 @@ void applyLight() {
     scale = (int)(brightness * (left / 1800000.0));
   } else if (mode == 3) {                 // свеча
     scale = constrain(brightness + random(-25, 26), 0, 255);
+  }
+
+  if (mode == 4) {                        // радуга: цвета идут по кругу
+    int hue = (int)((millis() / 20) % 360);   // полный круг примерно за 7 секунд
+    int r, g, b;
+    hueToRGB(hue, r, g, b);
+    writeRGB(r * scale / 255, g * scale / 255, b * scale / 255);
+    return;
   }
 
   writeRGB(rC * scale / 255, gC * scale / 255, bC * scale / 255);
@@ -141,7 +166,7 @@ void buttonHandling() {
 
   if (clicks > 0 && now - waitStart > 300) {
     if (clicks == 1) { power = !power; timerUntil = 0; }
-    else             { mode = (mode + 1) % 4; if (mode == 2) timerUntil = 0; }
+    else             { mode = (mode + 1) % 5; if (mode == 2) timerUntil = 0; }
     clicks = 0;
     saveAll();
   }
@@ -200,7 +225,7 @@ void handleRoot() {
   h += F("<p><a class=btn href='/power'>Вкл/Выкл</a>");
   h += F("<a class=btn href='/mode'>Сменить режим</a></p>");
   h += F("<div class=small>Режим: ");
-  const char* names[] = {"обычный", "дыхание", "таймер 30 мин", "свеча"};
+  const char* names[] = {"обычный", "дыхание", "таймер 30 мин", "свеча", "радуга"};
   h += names[mode];
   h += F("</div></div>");
 
@@ -317,7 +342,7 @@ void handlePower() {
 }
 
 void handleMode() {
-  mode = (mode + 1) % 4;
+  mode = (mode + 1) % 5;
   if (mode == 2) timerUntil = 0;
   saveAll();
   server.sendHeader("Location", "/");
