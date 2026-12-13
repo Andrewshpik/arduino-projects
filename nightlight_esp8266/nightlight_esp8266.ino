@@ -206,9 +206,29 @@ String hex2(int v) {
 
 String colorHex() { return String("#") + hex2(rC) + hex2(gC) + hex2(bC); }
 
+struct Preset { const char* name; const char* hex; };
+static const Preset presets[] = {
+  {"Тёплый",     "ffaa50"},
+  {"Холодный",   "bfd8ff"},
+  {"Белый",      "ffffff"},
+  {"Красный",    "ff0000"},
+  {"Оранжевый",  "ff6a00"},
+  {"Янтарь",     "ffb300"},
+  {"Жёлтый",     "ffee00"},
+  {"Лайм",       "b6ff00"},
+  {"Зелёный",    "00ff00"},
+  {"Изумруд",    "00ff9d"},
+  {"Бирюзовый",  "00e5ff"},
+  {"Голубой",    "00a2ff"},
+  {"Синий",      "0040ff"},
+  {"Индиго",     "3d00ff"},
+  {"Фиолетовый", "8a00ff"},
+  {"Розовый",    "ff2d95"},
+};
+
 void handleRoot() {
   String h;
-  h.reserve(2600);
+  h.reserve(3600);
   h += F("<!doctype html><html><head><meta charset=utf-8>");
   h += F("<meta name=viewport content='width=device-width,initial-scale=1'>");
   h += F("<title>Ночник</title><style>body{font-family:sans-serif;background:#111;color:#eee;margin:0;padding:18px;max-width:480px}");
@@ -241,11 +261,13 @@ void handleRoot() {
   h += colorHex();
   h += F("' style='margin-bottom:8px' onchange='this.form.submit()'><button type=submit>Применить цвет</button></form>");
   h += F("<p class=small style='margin:10px 0 4px'>Быстро:</p>");
-  h += F("<a class=btn href='/color?c=ffaa50'>Тёплый</a>");
-  h += F("<a class=btn href='/color?c=bfd8ff'>Холодный</a>");
-  h += F("<a class=btn href='/color?c=ff0000'>Красный</a>");
-  h += F("<a class=btn href='/color?c=00ff00'>Зелёный</a>");
-  h += F("<a class=btn href='/color?c=0040ff'>Синий</a>");
+  for (unsigned int i = 0; i < sizeof(presets) / sizeof(presets[0]); i++) {
+    h += F("<a class=btn href='/color?c=");
+    h += presets[i].hex;
+    h += F("'>");
+    h += presets[i].name;
+    h += F("</a>");
+  }
   h += F("<p class=small style='margin:8px 0 0'>цвет применяется сразу при выборе</p><div class=small>сейчас ");
   h += colorHex();
   h += F("</div></div>");
