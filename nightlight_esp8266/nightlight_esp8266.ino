@@ -211,9 +211,16 @@ void handleRoot() {
   h += brightness;
   h += F("</div></div>");
 
-  h += F("<div class=card><div>Цвет</div><input type=color value='");
+  h += F("<div class=card><div>Цвет</div><form action='/color' method=get style='margin-top:8px'>");
+  h += F("<input type=color name=c value='");
   h += colorHex();
-  h += F("' onchange=\"location.href='/color?c='+this.value.substr(1)\">");
+  h += F("' style='margin-bottom:8px'><button type=submit>Применить цвет</button></form>");
+  h += F("<p class=small style='margin:10px 0 4px'>Быстро:</p>");
+  h += F("<a class=btn href='/color?c=ffaa50'>Тёплый</a>");
+  h += F("<a class=btn href='/color?c=bfd8ff'>Холодный</a>");
+  h += F("<a class=btn href='/color?c=ff0000'>Красный</a>");
+  h += F("<a class=btn href='/color?c=00ff00'>Зелёный</a>");
+  h += F("<a class=btn href='/color?c=0040ff'>Синий</a>");
   h += F("<div class=small>сейчас ");
   h += colorHex();
   h += F("</div></div>");
@@ -255,6 +262,8 @@ void handleSet() {
 void handleColor() {
   if (server.hasArg("c")) {
     String v = server.arg("c");
+    v.replace("#", "");
+    v.trim();
     if (v.length() >= 6) {
       long val = strtol(v.substring(0, 6).c_str(), nullptr, 16);
       rC = (val >> 16) & 0xFF;
